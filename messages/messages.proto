@@ -157,8 +157,10 @@ message FormattedAddress {
   string formatted_multiline = 1;
   // The same address collapsed onto one comma-separated line.
   string formatted_one_line = 2;
-  // Structured error message. Empty on success. Set (with the other fields
-  // empty) when address is unset/entirely empty — never a crash.
+  // Structured error message. Empty on success, which includes an unset or
+  // entirely empty `address` (rendering it just yields an empty string, not
+  // an error). Set only if template rendering unexpectedly fails — never a
+  // crash.
   string error = 3;
 }
 
