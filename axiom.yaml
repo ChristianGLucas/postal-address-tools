@@ -1,0 +1,25 @@
+name: christiangeorgelucas/postal-address-tools
+version: 0.1.0
+language: python
+description: Composable Axiom nodes for parsing free-form US postal addresses into labeled structured components (wrapping DataMade's usaddress, MIT, a CRF-based implementation of the US Thoroughfare/Landmark/Postal-Address-Data-Standard) and formatting structured address parts into a country-correct standardized string for ~200 countries (wrapping OpenCageData's address-formatting Mustache templates via the addressformatting library, BSD-3-Clause). Every node is stateless, deterministic, and fully offline (the CRF model and the country templates both ship inside the package); malformed input returns a structured error field, never a crash.
+nodes:
+    - name: ParseAddress
+      description: Parse one free-form US postal address string into its USPS Thoroughfare/Landmark/Postal-Address-Data-Standard components (street number, street name, directionals, unit/suite, city, state, ZIP, PO Box, etc.), e.g. "123 N Main St Apt 4B, Springfield, IL 62701" -> address_number "123", street_name_pre_directional "N", street_name "Main", street_name_post_type "St", occupancy_type "Apt", occupancy_identifier "4B", place_name "Springfield", state_name "IL", zip_code "62701". Also returns line1/line2/city/province_or_state/postal_or_zip/country convenience fields ready to feed straight into an address-verification node. Classifies the input as a Street Address, PO Box, Intersection, or Ambiguous. Wraps usaddress.tag().
+      input: ParseAddressInput
+      output: USAddressComponents
+    - name: TagAddressTokens
+      description: Tag every whitespace/punctuation token of a free-form US address string with its USPS component label, in original left-to-right order and WITHOUT collapsing repeated labels — the raw token stream ParseAddress groups into components. Useful for inspecting an ambiguous or multi-address input, or for building a custom grouping. Wraps usaddress.parse().
+      input: TagAddressTokensInput
+      output: AddressTokens
+    - name: FormatAddress
+      description: Render structured address components (OpenStreetMap/Nominatim-style fields — house_number, road, city, state, postcode, country_code, etc.) into a standardized, country-correct address string, e.g. house_number "10", road "Downing Street", city "London", postcode "SW1A 2AA", country_code "GB" -> "10 Downing Street\nLondon\nSW1A 2AA\nUnited Kingdom". Returns both the native multi-line layout and a comma-joined one-line layout. A country_code with no dedicated template falls back to a sensible generic layout. Wraps addressformatting.AddressFormatter (OpenCageData's address-formatting Mustache templates, CC-BY-4.0 data).
+      input: FormatAddressInput
+      output: FormattedAddress
+    - name: ListSupportedCountries
+      description: List every ISO 3166-1 alpha-2 country code FormatAddress has a dedicated address-layout template for (as opposed to falling back to the generic template). Call this before FormatAddress to know whether a given country gets its own field ordering.
+      input: ListSupportedCountriesInput
+      output: SupportedCountries
+    - name: ListAddressLabels
+      description: List the USPS Thoroughfare/Landmark/Postal-Address-Data-Standard label vocabulary that TagAddressTokens's AddressToken.label always uses, and USAddressComponents.raw_labels draws from (AddressNumber, StreetName, PlaceName, ZipCode, USPSBoxID, etc.) — ParseAddress may additionally emit a "second_"-prefixed variant of any of these for the cross street of an Intersection (e.g. "second_street_name"), which TagAddressTokens never does. Lets a caller know the output vocabulary up front without parsing a sample address first.
+      input: ListAddressLabelsInput
+      output: AddressLabels

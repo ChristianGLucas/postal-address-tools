@@ -1,0 +1,190 @@
+// This file defines the data contracts (messages) for your Axiom package.
+// Every node's --input and --output refers to a message defined here.
+//
+// Run `axiom create message <Name>` to scaffold a new message below.
+// Run `axiom generate` to compile these definitions into language bindings in gen/.
+//
+// DOCUMENTATION
+//   Comments written directly above a message or field declaration are extracted
+//   automatically at publish time and shown in the Axiom registry as documentation.
+//   Write your descriptions there — no separate doc files needed.
+//
+//   Leading comment  (no blank line before the declaration) → registry description ✓
+//   Detached comment (blank line before the declaration)    → ignored by registry  ✗
+//
+// This file is yours to edit. Axiom only appends new message blocks — it never
+// overwrites or removes content you have written.
+
+syntax = "proto3";
+
+package christiangeorgelucas.postal_address_tools;
+
+// Input for ParseAddress: one free-form, single-line or multi-line US postal
+// address string, e.g. "123 N Main St Apt 4B, Springfield, IL 62701".
+message ParseAddressInput {
+  string address = 1;
+}
+
+// A free-form US address broken into its USPS "United States Thoroughfare,
+// Landmark, and Postal Address Data Standard" components, plus convenience
+// fields that mirror common carrier-verification field names (line1, line2,
+// city, province_or_state, postal_or_zip, country) so the output can be
+// passed directly into an address-verification node with no extra mapping.
+message USAddressComponents {
+  // "Street Address" | "Intersection" | "PO Box" | "Ambiguous" — usaddress's
+  // own classification of which address shape was actually parsed.
+  string address_type = 1;
+
+  // -- Convenience fields (derived; always US) --
+  // Composed street line: number + directionals/type/name, e.g. "123 N Main St",
+  // or "PO Box 123" for a PO Box address. Empty for an Intersection.
+  string line1 = 2;
+  // Composed unit/suite/building line, e.g. "Apt 4B", "Suite 200". Empty when absent.
+  string line2 = 3;
+  string city = 4;
+  string province_or_state = 5;
+  string postal_or_zip = 6;
+  // Always "US" when address_type is not "Ambiguous" with zero components — usaddress
+  // only ever parses US addresses. Empty only when tagging produced nothing usable.
+  string country = 7;
+
+  // -- Raw USPS-standard components (only the labels usaddress actually
+  //    returned for this input are populated; all others are empty) --
+  string address_number_prefix = 8;
+  string address_number = 9;
+  string address_number_suffix = 10;
+  string street_name_pre_modifier = 11;
+  string street_name_pre_directional = 12;
+  string street_name_pre_type = 13;
+  string street_name = 14;
+  string street_name_post_type = 15;
+  string street_name_post_directional = 16;
+  string subaddress_type = 17;
+  string subaddress_identifier = 18;
+  string building_name = 19;
+  string occupancy_type = 20;
+  string occupancy_identifier = 21;
+  string corner_of = 22;
+  string landmark_name = 23;
+  string place_name = 24;
+  string state_name = 25;
+  string zip_code = 26;
+  string usps_box_type = 27;
+  string usps_box_id = 28;
+  string usps_box_group_type = 29;
+  string usps_box_group_id = 30;
+  string recipient = 31;
+  string not_address = 32;
+  // The connecting word/token for an Intersection address, e.g. "and", "&".
+  string intersection_separator = 35;
+
+  // Complete label -> joined-value map exactly as usaddress.tag() returned it
+  // (snake_case keys, e.g. "second_street_name" for the cross street of an
+  // Intersection) — a superset of the named fields above, so no parsed label
+  // is ever lost even when it has no dedicated field.
+  map<string, string> raw_labels = 33;
+
+  // Structured error message. Empty on success. Set (with all other fields
+  // empty) when the input string mixes what look like two distinct addresses
+  // and usaddress cannot disambiguate which tokens belong to which — never a
+  // crash.
+  string error = 34;
+}
+
+// One (token, label) pair from usaddress's underlying token-level tagger, in
+// original left-to-right order, with repeats preserved and NOT collapsed —
+// the raw CRF output before ParseAddress groups it into components.
+message AddressToken {
+  string token = 1;
+  string label = 2;
+}
+
+// Input for TagAddressTokens: one free-form US address string.
+message TagAddressTokensInput {
+  string address = 1;
+}
+
+// The ordered, ungrouped token/label stream for one address string.
+message AddressTokens {
+  repeated AddressToken tokens = 1;
+  // Structured error message. Empty on success (tokenizing never fails in
+  // practice — this field exists for contract symmetry with the other nodes).
+  string error = 2;
+}
+
+// Structured address components in the OpenStreetMap/Nominatim vocabulary
+// FormatAddress's underlying country templates are written against. Only the
+// fields that apply to a given address need to be set; unset fields are
+// simply omitted from the rendered output.
+message AddressParts {
+  // ISO 3166-1 alpha-2 country code (e.g. "FR", "JP", "US") that selects which
+  // country's template renders this address. Required — falls back to a
+  // generic international template when empty or not recognized.
+  string country_code = 1;
+  // Recipient name / care-of line, e.g. "Jane Doe" or "c/o Acme Corp".
+  string attention = 2;
+  // Named building/venue, e.g. "Eiffel Tower".
+  string house = 3;
+  string house_number = 4;
+  // Street name, e.g. "Champ de Mars".
+  string road = 5;
+  string suburb = 6;
+  string city = 7;
+  string town = 8;
+  string village = 9;
+  string municipality = 10;
+  string county = 11;
+  string state_district = 12;
+  string state = 13;
+  // Abbreviated state/province code, e.g. "CA" — some country templates prefer
+  // this over the full `state` name when both are set.
+  string state_code = 14;
+  string postcode = 15;
+  // Full country name for display, e.g. "France". Independent of country_code,
+  // which only selects the template.
+  string country = 16;
+}
+
+// Input for FormatAddress.
+message FormatAddressInput {
+  AddressParts address = 1;
+}
+
+// A structured address rendered as a standardized, country-correct string in
+// two equivalent layouts.
+message FormattedAddress {
+  // Multi-line layout (one address element per line), the template's native form.
+  string formatted_multiline = 1;
+  // The same address collapsed onto one comma-separated line.
+  string formatted_one_line = 2;
+  // Structured error message. Empty on success. Set (with the other fields
+  // empty) when address is unset/entirely empty — never a crash.
+  string error = 3;
+}
+
+// Input for ListSupportedCountries (no parameters needed).
+message ListSupportedCountriesInput {
+}
+
+// Every ISO 3166-1 alpha-2 country code FormatAddress has a country-specific
+// template for. A code not in this list still formats (via the generic
+// fallback template) but without that country's specific field ordering.
+message SupportedCountries {
+  repeated string country_codes = 1;
+}
+
+// Input for ListAddressLabels (no parameters needed).
+message ListAddressLabelsInput {
+}
+
+// The full USPS Thoroughfare/Landmark/Postal-Address-Data-Standard label
+// taxonomy — every AddressToken.label TagAddressTokens can emit, and the base
+// vocabulary USAddressComponents.raw_labels draws from (ParseAddress may also
+// emit a "second_"-prefixed variant of any of these for the cross street of
+// an Intersection, e.g. "second_street_name" — TagAddressTokens never does,
+// since it exposes the raw ungrouped token stream before that relabeling is
+// applied). For a caller that wants to know the vocabulary up front without
+// parsing a sample address first.
+message AddressLabels {
+  repeated string labels = 1;
+}
